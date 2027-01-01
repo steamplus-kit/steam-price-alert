@@ -1,0 +1,23 @@
+[Unit]
+Description=SteamPlus Price Alert (Telegram Bot + Discord Webhook + RSS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=steamalert
+Group=steamalert
+WorkingDirectory=/opt/steam-price-alert
+EnvironmentFile=/opt/steam-price-alert/.env
+ExecStart=/usr/bin/node src/index.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/steam-price-alert/data
+
+[Install]
+WantedBy=multi-user.target

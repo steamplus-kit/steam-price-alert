@@ -1,0 +1,19 @@
+{
+  "name": "steam-price-alert",
+  "version": "1.0.0",
+  "description": "Steam 促销 / 降价 / 免费 / 史低 / 愿望单订阅推送服务（Telegram Bot + Discord Webhook + RSS）",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "src/index.mjs",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test test/*.test.mjs",
+    "once": "node src/index.mjs --once"
+  },
+  "dependencies": {
+    "steam-sdk": "github:steamplus-kit/steam-sdk#v0.1.0"
+  }
+}

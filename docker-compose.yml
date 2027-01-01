@@ -1,0 +1,22 @@
+services:
+  steam-price-alert:
+    build: .
+    container_name: steam-price-alert
+    restart: unless-stopped
+    ports:
+      # 默认仅绑定宿主机回环地址；如需局域网访问改为 0.0.0.0:19012:19012
+      - "${PRICE_ALERT_BIND:-127.0.0.1}:19012:19012"
+    env_file:
+      - .env
+    environment:
+      # 容器内监听 0.0.0.0（宿主机映射端口仍由 PRICE_ALERT_BIND 控制暴露范围）
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: 19012
+      DATA_DIR: /app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - price-alert-data:/app/data
+
+volumes:
+  price-alert-data:
