@@ -102,13 +102,17 @@
    # 可选（不配也能私聊用 /bindchannel 绑定频道）：
    # TELEGRAM_CHANNEL_IDS=-1001234567890
    ```
-2. 重启守护进程（先停再拉起，supervisor 会自动托管新子进程）：
+2. 重启子进程（最简单可靠，supervisor 2 秒内自动用新 `.env` 拉起子进程）：
    ```powershell
-   $d = 'C:\ProgramData\svc-code\gamevault\millennium-plugins\gamevault-update-server\serve-daemon.js'
-   & node $d --stop --name=price-alert --port=19012 --server-js=C:\ProgramData\svc-code\steam-price-alert\src\index.mjs
-   & node $d --name=price-alert --server-js=C:\ProgramData\svc-code\steam-price-alert\src\index.mjs --host=127.0.0.1 --port=19012 --dir=C:\ProgramData\svc-code\steam-price-alert --supervisor-log=C:\ProgramData\hub-runtime\logs\price-alert-supervisor.log --server-log=C:\ProgramData\hub-runtime\logs\price-alert-serve.log
+   Stop-Process -Id (Get-Content 'C:\ProgramData\hub-runtime\run\price-alert.pid') -Force
    ```
-   （详见 README「本机部署」章节；也可直接结束 `C:\sqlite-data\run\price-alert.pid` 对应子进程 PID，supervisor 会在数秒内自动拉起读取新 `.env` 的子进程——因为 `.env` 由服务自身在启动时读取，这是最简单的重载方式。）
+   若需连同守护进程一起完全重启，使用启动器（PID 目录 `C:\ProgramData\hub-runtime\run`，与本机巡检计划任务 `SteamPriceAlert` 一致）：
+   ```powershell
+   $env:SERVE_DAEMON_RUN_DIR = 'C:\ProgramData\hub-runtime\run'
+   $d = 'C:\ProgramData\svc-code\gamevault\millennium-plugins\gamevault-update-server\serve-daemon.js'
+   & node $d --stop --name=price-alert --port=19012 --server-js='C:\ProgramData\svc-code\steam-price-alert\src\index.mjs'
+   Start-Process 'C:\ProgramData\hub-runtime\bin\price-alert.cmd' -WindowStyle Hidden
+   ```
 3. 验证：
    - `curl http://127.0.0.1:19012/health` 中 `telegram.configured` 变为 `true`，`telegram.running` 变为 `true`，并显示 `telegram.username`。
    - 在 Telegram 私聊你的 Bot 发送 `/start`，或打开 `https://t.me/<你的Bot用户名>?start=g_550` 一键订阅《求生之路 2》。

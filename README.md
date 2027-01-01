@@ -183,13 +183,19 @@ Get-Content "$logs\price-alert-serve.log" -Tail 20
 curl http://127.0.0.1:19012/health
 
 # 修改 .env（如填入 TELEGRAM_BOT_TOKEN）后平滑重载（supervisor 2 秒内自动拉起子进程）：
-Stop-Process -Id (Get-Content C:\sqlite-data\run\price-alert.pid) -Force
+Stop-Process -Id (Get-Content C:\ProgramData\hub-runtime\run\price-alert.pid) -Force
 
-# 彻底停止守护与服务：
+# 彻底停止守护与服务（先设置同一 run 目录，再执行 --stop）：
+$env:SERVE_DAEMON_RUN_DIR = 'C:\ProgramData\hub-runtime\run'
 & node $daemon --stop --name=price-alert --port=19012 --dir=$dir --server-js="$dir\src\index.mjs"
 ```
 
-> `serve-daemon` 会自动传 `--port` `--host` `--dir` 给服务，本服务 CLI 已兼容这些参数（持久化目录自动落在 `<dir>\data`，显式 `DATA_DIR` 环境变量优先）。PID 文件默认位于 `C:\sqlite-data\run\price-alert*.pid`。
+> **本机线上已部署实例说明**：本机（与 SteamLive 同机）已按上述机制部署在 `C:\ProgramData\svc-code\steam-price-alert`，supervisor 的 PID 文件在 `C:\ProgramData\hub-runtime\run\price-alert.*`，日志在 `C:\ProgramData\hub-runtime\logs\price-alert-supervisor.log` 与 `price-alert-serve.log`。同时提供：
+> - 启动器脚本 `C:\ProgramData\hub-runtime\bin\price-alert.cmd`（launcher 模式幂等：supervisor 已运行则直接退出，不会重复拉起）；
+> - 开机自启 + 每 5 分钟兜底巡检计划任务 **`SteamPriceAlert`**（与 `steamlive-site-watchdog` 同机制，SYSTEM 账户运行）；
+> - 日常重载只需执行上面的 `Stop-Process` 杀子进程命令，守护进程会自动用最新 `.env` 拉起新子进程。
+
+> `serve-daemon` 会自动传 `--port` `--host` `--dir` 给服务，本服务 CLI 已兼容这些参数（持久化目录自动落在 `<dir>\data`，显式 `DATA_DIR` 环境变量优先）。
 
 ---
 
@@ -257,13 +263,16 @@ curl -X DELETE "http://127.0.0.1:19012/api/admin/discord?id=dc_xxxxxxxx" -H "Aut
 
 ## 📡 RSS 与 HTTP API
 
-### 公共 RSS 地址（已配置公开反代）
+### 公共 RSS 地址（已配置公开反代并实测 200）
 
-线上公网可直接订阅（通过 `steamlive-site` 白名单只读反代暴露）：
+线上公网可直接订阅（通过 `steamlive-site` 白名单只读反代暴露，返回 `application/rss+xml; charset=utf-8`）：
 
 - 热门折扣榜：`https://hub.leansoftx.com/steamlive/price-alert/rss/deals.xml`
 - 限时免费 / 喜加一：`https://hub.leansoftx.com/steamlive/price-alert/rss/free.xml`（含少量明确标注的热门免费推荐，不倾倒全量 F2P）
 - 史低促销榜：`https://hub.leansoftx.com/steamlive/price-alert/rss/low.xml`
+- 订阅说明与入口页：`https://hub.leansoftx.com/steamlive/price-alert`
+
+> 说明：SteamLive 主站 HTML（`https://steamvault.cn/`）是香港静态服务器的导出镜像，`https://hub.leansoftx.com/steamlive/` 与 `/deals` 的 IIS 规则会 301 跳转到 `steamvault.cn`；而 `/steamlive/price-alert` 与 `/steamlive/price-alert/rss/*.xml` 直达本机实时服务，已实测返回 200 与最新数据。个人专属 RSS 链接在配置了 `RSS_PUBLIC_BASE_URL=https://hub.leansoftx.com/steamlive/price-alert/rss` 后同样通过该公网前缀访问。
 
 本机直连对应地址：`http://127.0.0.1:19012/rss/deals.xml` 等。所有 RSS 响应均为 `application/rss+xml; charset=utf-8` 并允许跨源读取（`Access-Control-Allow-Origin: *`）。
 

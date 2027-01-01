@@ -240,7 +240,7 @@ a{color:var(--accent)}
         <a href="https://hub.leansoftx.com/steamlive/price-alert/rss/free.xml" target="_blank" rel="noopener">🆓 免费 / 喜加一 free.xml ↗</a>
         <a href="https://hub.leansoftx.com/steamlive/price-alert/rss/low.xml" target="_blank" rel="noopener">🏆 史低促销 low.xml ↗</a>
       </div>
-      <p style="margin-top:6px">本机直连地址前缀：<code>${escapeHtml(rssPublicRoot)}</code></p>
+      <p style="margin-top:6px">本机直连地址前缀：<code>${escapeHtml(rssPublicRoot)}</code> · <a href="https://hub.leansoftx.com/steamlive/price-alert" target="_blank" rel="noopener">SteamLive 订阅说明页 ↗</a></p>
       <hr style="border:none;border-top:1px solid var(--line);margin:2px 0">
       <b style="font-size:14px">生成你的专属规则 RSS 链接</b>
       <form id="rssForm">
@@ -304,17 +304,6 @@ document.getElementById('rssForm').addEventListener('submit', async (e) => {
 export function createHttpServer({ config, store, steamlive, bot = null, discord = null, runCheck, getRuntime = () => ({}) }) {
     const subLimiter = new SimpleRateLimiter({ limit: 20, windowMs: 600000 });
     const startedAt = Date.now();
-    const rssCache = new Map();
-    const cacheXml = (key, fn) => {
-        const hit = rssCache.get(key);
-        if (hit && Date.now() - hit.at < 30_000) return hit.xml;
-        const xml = fn();
-        if (rssCache.size > 300) rssCache.clear();
-        rssCache.set(key, { at: Date.now(), xml });
-        return xml;
-    };
-    void cacheXml;
-
     const rssRoot = () => (config.rssPublicBaseUrl || `${config.publicBaseUrl}/rss`).replace(/\/+$/, '');
 
     async function buildRss(kind, token = null, reqUrl = '') {
