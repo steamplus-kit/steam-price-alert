@@ -35,7 +35,7 @@ English summary: A zero-heavy-dependency Node.js 22 service that turns SteamLive
 
 ```
 ┌────────────────────────── SteamLive 数据源 ──────────────────────────┐
-│ 本机直连 http://127.0.0.1:19001/steamlive（SQLite 只读 API，无需 Token）│
+│ HTTP API（STEAMLIVE_BASE_URL 可配自建实例或可达的远端地址）            │
 │ /api/deals  /api/game/<id>  /api/search  /api/home(.ranks.low)        │
 └──────────────▲────────────────────────────────────▲──────────────────┘
                │ 30min 周期拉取（带超时与补查）         │ 即时搜索 / 详情
@@ -86,12 +86,14 @@ cp .env.example .env   # Windows PowerShell: Copy-Item .env.example .env
 编辑 `.env`（不填 `TELEGRAM_BOT_TOKEN` 也能正常跑 RSS / Discord / HTTP 门户）：
 
 ```dotenv
-# 本机裸机运行直连本机 SteamLive（推荐，最快且无需 Token）
+# SteamLive 数据源地址：与 SteamLive 同机部署可用回环地址直连，也可改为任意可达的 SteamLive 服务地址
 STEAMLIVE_BASE_URL=http://127.0.0.1:19001/steamlive
 HTTP_PORT=19012
 HTTP_HOST=127.0.0.1
+# 本机访问时的服务根地址（用于生成 RSS 链接）
 PUBLIC_BASE_URL=http://127.0.0.1:19012
-RSS_PUBLIC_BASE_URL=https://hub.leansoftx.com/steamlive/price-alert/rss
+# 可选：对外公网 RSS 根地址（如配置了反向代理，填你的域名前缀；不填则 publicRssUrl 为 null）
+RSS_PUBLIC_BASE_URL=
 POLL_INTERVAL_MIN=30
 CHANNEL_BROADCAST_MIN_DISCOUNT=50
 
@@ -127,8 +129,8 @@ cp .env.example .env
 # 编辑 .env —— 特别注意 Docker 容器内 127.0.0.1 是容器自己！
 # 若 SteamLive 跑在宿主机上，把 .env 里的 STEAMLIVE_BASE_URL 改为：
 #   STEAMLIVE_BASE_URL=http://host.docker.internal:19001/steamlive
-# 或直接指向公网前缀：
-#   STEAMLIVE_BASE_URL=https://hub.leansoftx.com/steamlive
+# 或直接指向你自己可访问的远端 SteamLive 服务地址：
+#   STEAMLIVE_BASE_URL=https://your-steamlive-host.example.com/steamlive
 docker compose up -d --build
 docker compose logs -f
 curl http://127.0.0.1:19012/health
@@ -157,45 +159,51 @@ sudo systemctl enable --now steam-price-alert
 sudo systemctl status steam-price-alert
 ```
 
-### Windows 本机生产部署（与 SteamLive 同一台服务器）
+### Windows 常驻部署（任务计划程序 / PM2 示例）
 
-本机线上目录为 `C:\ProgramData\svc-code\steam-price-alert`，使用本机统一 supervisor `serve-daemon.js`（位于 `C:\ProgramData\svc-code\gamevault\millennium-plugins\gamevault-update-server\serve-daemon.js`）守护：
+以下为通用部署模板，路径与任务名请按你自己的环境修改（示例安装目录 `C:\Services\steam-price-alert`，与 SteamLive 是否同机均可，只需 `STEAMLIVE_BASE_URL` 指向可达的 SteamLive 地址）。
+
+**方式 A：Windows 任务计划程序（开机自启 + 后台运行）**
+
+在管理员 PowerShell 中执行一次以下脚本创建启动任务（路径改为你的实际 clone / 安装目录）：
 
 ```powershell
-$dir = 'C:\ProgramData\svc-code\steam-price-alert'
-$daemon = 'C:\ProgramData\svc-code\gamevault\millennium-plugins\gamevault-update-server\serve-daemon.js'
-$logs = 'C:\ProgramData\hub-runtime\logs'
+$InstallDir = 'C:\Services\steam-price-alert'   # 示例路径，按实际安装目录修改
+$NodeExe = (Get-Command node).Source
 
-# 首次启动（detached 无控制台守护进程，关闭当前终端也会继续运行）：
-& node $daemon `
-  --name=price-alert `
-  --server-js="$dir\src\index.mjs" `
-  --host=127.0.0.1 `
-  --port=19012 `
-  --dir=$dir `
-  --supervisor-log="$logs\price-alert-supervisor.log" `
-  --server-log="$logs\price-alert-serve.log" `
-  --health-interval=30 --restart-backoff=2
+$action = New-ScheduledTaskAction -Execute $NodeExe `
+  -Argument 'src\index.mjs' -WorkingDirectory $InstallDir
+$trigger = New-ScheduledTaskTrigger -AtStartup
 
-# 查看状态与日志：
-Get-Content "$logs\price-alert-supervisor.log" -Tail 20
-Get-Content "$logs\price-alert-serve.log" -Tail 20
+Register-ScheduledTask -TaskName 'PriceAlertBot' `
+  -Action $action -Trigger $trigger -RunLevel Limited -Force
+Start-ScheduledTask -TaskName 'PriceAlertBot'
+
+# 查看运行状态：
+Get-ScheduledTask -TaskName 'PriceAlertBot'
 curl http://127.0.0.1:19012/health
-
-# 修改 .env（如填入 TELEGRAM_BOT_TOKEN）后平滑重载（supervisor 2 秒内自动拉起子进程）：
-Stop-Process -Id (Get-Content C:\ProgramData\hub-runtime\run\price-alert.pid) -Force
-
-# 彻底停止守护与服务（先设置同一 run 目录，再执行 --stop）：
-$env:SERVE_DAEMON_RUN_DIR = 'C:\ProgramData\hub-runtime\run'
-& node $daemon --stop --name=price-alert --port=19012 --dir=$dir --server-js="$dir\src\index.mjs"
 ```
 
-> **本机线上已部署实例说明**：本机（与 SteamLive 同机）已按上述机制部署在 `C:\ProgramData\svc-code\steam-price-alert`，supervisor 的 PID 文件在 `C:\ProgramData\hub-runtime\run\price-alert.*`，日志在 `C:\ProgramData\hub-runtime\logs\price-alert-supervisor.log` 与 `price-alert-serve.log`。同时提供：
-> - 启动器脚本 `C:\ProgramData\hub-runtime\bin\price-alert.cmd`（launcher 模式幂等：supervisor 已运行则直接退出，不会重复拉起）；
-> - 开机自启 + 每 5 分钟兜底巡检计划任务 **`SteamPriceAlert`**（与 `steamlive-site-watchdog` 同机制，SYSTEM 账户运行）；
-> - 日常重载只需执行上面的 `Stop-Process` 杀子进程命令，守护进程会自动用最新 `.env` 拉起新子进程。
+修改 `.env`（如填入 `TELEGRAM_BOT_TOKEN`）后重启任务使配置生效：
 
-> `serve-daemon` 会自动传 `--port` `--host` `--dir` 给服务，本服务 CLI 已兼容这些参数（持久化目录自动落在 `<dir>\data`，显式 `DATA_DIR` 环境变量优先）。
+```powershell
+Stop-ScheduledTask -TaskName 'PriceAlertBot'
+Start-ScheduledTask -TaskName 'PriceAlertBot'
+```
+
+停止或卸载任务示例：`Stop-ScheduledTask -TaskName 'PriceAlertBot'` / `Unregister-ScheduledTask -TaskName 'PriceAlertBot'`。
+
+**方式 B：PM2 进程守护**
+
+```powershell
+npm install -g pm2
+pm2 start src/index.mjs --name steam-price-alert --cwd C:\Services\steam-price-alert
+pm2 save
+# 修改 .env 后重载：pm2 restart steam-price-alert
+# Windows 开机自启可配合 pm2-windows-startup 或 pm2-windows-service 使用
+```
+
+服务本身兼容外部守护器传入的 `--port`、`--host`、`--dir` 参数（持久化目录默认在 `<dir>\data` 下，显式配置 `DATA_DIR` 环境变量优先）。
 
 ---
 
@@ -263,18 +271,20 @@ curl -X DELETE "http://127.0.0.1:19012/api/admin/discord?id=dc_xxxxxxxx" -H "Aut
 
 ## 📡 RSS 与 HTTP API
 
-### 公共 RSS 地址（已配置公开反代并实测 200）
+### 公共 RSS 路由与公网反代
 
-线上公网可直接订阅（通过 `steamlive-site` 白名单只读反代暴露，返回 `application/rss+xml; charset=utf-8`）：
+服务启动后，本机默认 RSS 与门户地址（`HTTP_PORT` 默认 `19012`）：
 
-- 热门折扣榜：`https://hub.leansoftx.com/steamlive/price-alert/rss/deals.xml`
-- 限时免费 / 喜加一：`https://hub.leansoftx.com/steamlive/price-alert/rss/free.xml`（含少量明确标注的热门免费推荐，不倾倒全量 F2P）
-- 史低促销榜：`https://hub.leansoftx.com/steamlive/price-alert/rss/low.xml`
-- 订阅说明与入口页：`https://hub.leansoftx.com/steamlive/price-alert`
+- 订阅门户首页：`http://127.0.0.1:19012/`
+- 热门折扣榜：`http://127.0.0.1:19012/rss/deals.xml`
+- 限时免费 / 喜加一：`http://127.0.0.1:19012/rss/free.xml`（含少量明确标注的热门免费推荐，不倾倒全量 F2P）
+- 史低促销榜：`http://127.0.0.1:19012/rss/low.xml`
 
-> 说明：SteamLive 主站 HTML（`https://steamvault.cn/`）是香港静态服务器的导出镜像，`https://hub.leansoftx.com/steamlive/` 与 `/deals` 的 IIS 规则会 301 跳转到 `steamvault.cn`；而 `/steamlive/price-alert` 与 `/steamlive/price-alert/rss/*.xml` 直达本机实时服务，已实测返回 200 与最新数据。个人专属 RSS 链接在配置了 `RSS_PUBLIC_BASE_URL=https://hub.leansoftx.com/steamlive/price-alert/rss` 后同样通过该公网前缀访问。
+所有 RSS 响应均为 `application/rss+xml; charset=utf-8` 并允许跨源读取（`Access-Control-Allow-Origin: *`）。
 
-本机直连对应地址：`http://127.0.0.1:19012/rss/deals.xml` 等。所有 RSS 响应均为 `application/rss+xml; charset=utf-8` 并允许跨源读取（`Access-Control-Allow-Origin: *`）。
+如需通过域名对外提供订阅而不直接暴露本服务端口，可自行配置 Nginx / Caddy 反向代理转发到本服务 `HTTP_PORT`，并把 `.env` 中 `RSS_PUBLIC_BASE_URL` 设为对外公开前缀（例如 `https://your-domain.example.com/rss`；若你的反代保留了子路径则填完整子路径，如 `https://your-domain.example.com/steamlive/price-alert/rss`）。配置后个人专属 RSS 返回的 `publicRssUrl` 会自动使用该前缀。
+
+> 若搭配 `steamlive-site` 部署，也可使用它内置的白名单只读反代路径 `<SteamLive前缀>/price-alert/rss/{deals|free|low|sub/<token>}.xml` 转发到本服务：该路由只放行 RSS GET 请求，不会暴露 `/api/admin/*` 等管理端点。此时把 `RSS_PUBLIC_BASE_URL` 配为对外可访问的 `<你的SteamLive前缀>/price-alert/rss` 即可。
 
 ### 生成个人专属 RSS（无需 Telegram）
 
@@ -290,12 +300,12 @@ curl -X POST http://127.0.0.1:19012/api/subscribe \
 {
   "token": "9f8...（48位hex）",
   "rssUrl": "http://127.0.0.1:19012/rss/sub/9f8....xml",
-  "publicRssUrl": "https://hub.leansoftx.com/steamlive/price-alert/rss/sub/9f8....xml",
+  "publicRssUrl": null,
   "matchesNow": [{ "appid": 550, "title": "求生之路2", "priceCny": 7, "discount": 80 }]
 }
 ```
 
-把 `publicRssUrl`（或 `rssUrl`）加入任意 RSS 阅读器即可按你的个人规则刷新。请求体支持的字段：`appids`（整数数组 ≤100）、`keywords`（字符串数组 ≤10）、`maxPrice`、`minDiscount`、`free`、`historicalLow`、`wishlistSteamId`（17 位 SteamID64 或 `profiles/<id>` URL）、`label`。**token 即订阅凭据，请勿公开分享个人链接。** 接口带每 IP 限流（10 分钟 20 次）。
+未设置 `RSS_PUBLIC_BASE_URL` 时 `publicRssUrl` 为 `null`（返回示例），直接使用 `rssUrl` 即可；设置该变量后 `publicRssUrl` 形如 `https://your-domain.example.com/.../rss/sub/9f8....xml`，可对外分享。把 `rssUrl`（或已配置公网前缀时的 `publicRssUrl`）加入任意 RSS 阅读器即可按你的个人规则刷新。请求体支持的字段：`appids`（整数数组 ≤100）、`keywords`（字符串数组 ≤10）、`maxPrice`、`minDiscount`、`free`、`historicalLow`、`wishlistSteamId`（17 位 SteamID64 或 `profiles/<id>` URL）、`label`。**token 即订阅凭据，请勿公开分享个人链接。** 接口带每 IP 限流（10 分钟 20 次）。
 
 ### 其他 HTTP 端点
 
@@ -317,7 +327,7 @@ curl -X POST http://127.0.0.1:19012/api/subscribe \
 ## ❓ FAQ
 
 1. **不配置 `TELEGRAM_BOT_TOKEN` 能跑吗？**
-   完全可以。HTTP 订阅门户、公共/个人 RSS、Discord Webhook 与定时读取本机 SteamLive 全部正常工作；`/health` 显示 `telegram: { configured: false, running: false, username: null }`，日志给出清晰的待配置提示。填入 Token 重启后 Bot 自动上线。
+   完全可以。HTTP 订阅门户、公共/个人 RSS、Discord Webhook 与定时读取已配置的 SteamLive 数据源全部正常工作；`/health` 显示 `telegram: { configured: false, running: false, username: null }`，日志给出清晰的待配置提示。填入 Token 重启后 Bot 自动上线。
 2. **为什么免费提醒里没有《CS2》《Dota 2》这些免费游戏？**
    它们是**常驻 F2P**（`isFree:true`），本服务刻意只对**限时免费/喜加一（折扣 100% 或原价>0 现价 0）与从付费转为免费的游戏**做主动推送，避免 600 多款常驻免费游戏每轮刷屏。`free.xml` RSS 会少量附带明确标注的热门免费游戏供浏览。
 3. **导入 Steam 愿望单提示未返回 JSON / 302 登录页？**
@@ -352,7 +362,7 @@ GitHub Actions `.github/workflows/ci.yml` 在每次 push / PR 时使用 Node 22 
 
 ## 🔗 SteamPlus 生态项目
 
-- [SteamLive 数据站](https://github.com/steamplus-kit/steamlive-site)（本服务默认直连其 API，并通过 `/steamlive/price-alert/rss/*.xml` 提供公网 RSS）
+- [SteamLive 数据站](https://github.com/steamplus-kit/steamlive-site)（本服务的数据源，默认同机可通过回环地址直连；如需公网 RSS 可配合其白名单反代或自建反代）
 - [steam-sdk](https://github.com/steamplus-kit/steam-sdk)（统一 Steam / SteamLive 数据 SDK：TS / Go / Python）
 - [steam-mcp-server](https://github.com/steamplus-kit/steam-mcp-server)（AI Agent MCP 接口）
 - [steamplus-kit 组织](https://github.com/steamplus-kit)

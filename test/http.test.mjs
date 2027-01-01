@@ -35,7 +35,7 @@ async function setupServer({ adminToken = 'test-admin-secret-123' } = {}) {
         httpPort: 0,
         httpHost: '127.0.0.1',
         publicBaseUrl: 'http://127.0.0.1:0',
-        rssPublicBaseUrl: 'https://hub.leansoftx.com/steamlive/price-alert/rss',
+        rssPublicBaseUrl: 'https://rss.example.com/steamlive/price-alert/rss',
         steamliveBaseUrl: 'http://127.0.0.1:19001/steamlive',
         telegramBotToken: '',
         telegramChannelIds: [],

@@ -94,30 +94,19 @@
 
 ## 6. 本服务如何启用 Telegram
 
-本机生产环境路径与命令：
+通用启用步骤（路径按你自己的部署位置调整）：
 
-1. 编辑 `C:\ProgramData\svc-code\steam-price-alert\.env`，填入：
+1. 编辑你部署目录下的 `.env`（项目根目录，与 `package.json` 同级），填入：
    ```dotenv
    TELEGRAM_BOT_TOKEN=123456789:你的真实Token
    # 可选（不配也能私聊用 /bindchannel 绑定频道）：
    # TELEGRAM_CHANNEL_IDS=-1001234567890
    ```
-2. 重启子进程（最简单可靠，supervisor 2 秒内自动用新 `.env` 拉起子进程）：
-   ```powershell
-   Stop-Process -Id (Get-Content 'C:\ProgramData\hub-runtime\run\price-alert.pid') -Force
-   ```
-   若需连同守护进程一起完全重启，使用启动器（PID 目录 `C:\ProgramData\hub-runtime\run`，与本机巡检计划任务 `SteamPriceAlert` 一致）：
-   ```powershell
-   $env:SERVE_DAEMON_RUN_DIR = 'C:\ProgramData\hub-runtime\run'
-   $d = 'C:\ProgramData\svc-code\gamevault\millennium-plugins\gamevault-update-server\serve-daemon.js'
-   & node $d --stop --name=price-alert --port=19012 --server-js='C:\ProgramData\svc-code\steam-price-alert\src\index.mjs'
-   Start-Process 'C:\ProgramData\hub-runtime\bin\price-alert.cmd' -WindowStyle Hidden
-   ```
+2. 按你的运行方式重启服务使配置生效：
+   - 直接终端运行：停止当前 `node src/index.mjs` 进程后重新执行 `npm start`。
+   - Windows 任务计划程序：执行 `Stop-ScheduledTask -TaskName '<你的任务名>'` 然后 `Start-ScheduledTask -TaskName '<你的任务名>'`（或 PM2：`pm2 restart steam-price-alert`）。
+   - Linux systemd：修改 `.env` 后执行 `sudo systemctl restart steam-price-alert`。
+   - Docker Compose：修改项目目录 `.env` 后执行 `docker compose up -d --force-recreate`（或 `docker compose restart`）。
 3. 验证：
-   - `curl http://127.0.0.1:19012/health` 中 `telegram.configured` 变为 `true`，`telegram.running` 变为 `true`，并显示 `telegram.username`。
+   - 请求 `http://127.0.0.1:19012/health`（若修改过 `HTTP_PORT` 使用对应端口），确认 `telegram.configured` 与 `telegram.running` 均变为 `true`，并显示 `telegram.username`。
    - 在 Telegram 私聊你的 Bot 发送 `/start`，或打开 `https://t.me/<你的Bot用户名>?start=g_550` 一键订阅《求生之路 2》。
-
-### Linux systemd / Docker 环境启用
-
-- systemd：修改 `/opt/steam-price-alert/.env` 后执行 `sudo systemctl restart steam-price-alert`。
-- Docker Compose：修改项目目录 `.env` 后执行 `docker compose up -d --force-recreate`。

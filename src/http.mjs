@@ -210,7 +210,7 @@ a{color:var(--accent)}
     <h2>三种渠道，把 Steam 降价送到你眼前</h2>
     <p>支持 Telegram Bot 交互订阅、无需账号的专属 RSS 链接、Discord Webhook 频道推送。内置 24h 同价去重、降价自动再提醒与常驻 F2P 防刷屏保护。</p>
     <div class="badges">
-      <span class="badge">SteamLive 数据源：<code>${escapeHtml(config.steamliveBaseUrl)}</code></span>
+      <span class="badge ok">SteamLive 数据源已配置</span>
       ${tStatus}
       <span class="badge ${config.discordWebhookUrls.length || (store.state.discordRules || []).length ? 'ok' : ''}">Discord Webhook：${config.discordWebhookUrls.length + (store.state.discordRules || []).length} 个目标</span>
       <span class="badge">已服务订阅：${store.stats().rssTokens} 个 RSS · ${store.stats().chats} 个聊天 · ${store.stats().channels} 个频道</span>
@@ -234,13 +234,13 @@ a{color:var(--accent)}
 
     <section class="card">
       <h3>📡 RSS 订阅（无需账号）</h3>
-      <p>直接用任意 RSS 阅读器订阅公共榜单；公网稳定地址（SteamLive 同源反代）：</p>
+      <p>直接用任意 RSS 阅读器订阅公共榜单（链接使用你配置的地址前缀）：</p>
       <div class="links">
-        <a href="https://hub.leansoftx.com/steamlive/price-alert/rss/deals.xml" target="_blank" rel="noopener">🔥 热门折扣榜 deals.xml ↗</a>
-        <a href="https://hub.leansoftx.com/steamlive/price-alert/rss/free.xml" target="_blank" rel="noopener">🆓 免费 / 喜加一 free.xml ↗</a>
-        <a href="https://hub.leansoftx.com/steamlive/price-alert/rss/low.xml" target="_blank" rel="noopener">🏆 史低促销 low.xml ↗</a>
+        <a href="${escapeHtml(rssPublicRoot)}/deals.xml" target="_blank" rel="noopener">🔥 热门折扣榜 deals.xml ↗</a>
+        <a href="${escapeHtml(rssPublicRoot)}/free.xml" target="_blank" rel="noopener">🆓 免费 / 喜加一 free.xml ↗</a>
+        <a href="${escapeHtml(rssPublicRoot)}/low.xml" target="_blank" rel="noopener">🏆 史低促销 low.xml ↗</a>
       </div>
-      <p style="margin-top:6px">本机直连地址前缀：<code>${escapeHtml(rssPublicRoot)}</code> · <a href="https://hub.leansoftx.com/steamlive/price-alert" target="_blank" rel="noopener">SteamLive 订阅说明页 ↗</a></p>
+      <p style="margin-top:6px">RSS 地址前缀：<code>${escapeHtml(rssPublicRoot)}</code> · <a href="${repoUrl}" target="_blank" rel="noopener">部署与反代说明 ↗</a></p>
       <hr style="border:none;border-top:1px solid var(--line);margin:2px 0">
       <b style="font-size:14px">生成你的专属规则 RSS 链接</b>
       <form id="rssForm">
@@ -317,7 +317,7 @@ export function createHttpServer({ config, store, steamlive, bot = null, discord
                 const fallback = await steamlive.getDeals({ sort: 'discount', size: 60, page: 1 }).catch(() => ({ items: [] }));
                 list = fallback.items;
             }
-            return buildRssXml({ title: 'SteamPlus 热门折扣榜', link: 'https://hub.leansoftx.com/steamlive/deals', selfUrl: `${rssRoot()}/deals.xml`, description: 'SteamLive 实时热门促销折扣精选', items: list.slice(0, 40).map((g) => ({ game: g, reasons: [] })) });
+            return buildRssXml({ title: 'SteamPlus 热门折扣榜', link: baseLink, selfUrl: `${rssRoot()}/deals.xml`, description: 'SteamLive 实时热门促销折扣精选', items: list.slice(0, 40).map((g) => ({ game: g, reasons: [] })) });
         }
         if (kind === 'low') {
             const home = await steamlive.getHome('cn').catch(() => null);
@@ -328,7 +328,7 @@ export function createHttpServer({ config, store, steamlive, bot = null, discord
                 for (const g of fallback) merged.set(g.appid, g);
                 items = [...merged.values()];
             }
-            return buildRssXml({ title: 'SteamPlus 史低促销榜', link: 'https://hub.leansoftx.com/steamlive/rank', selfUrl: `${rssRoot()}/low.xml`, description: 'Steam 当前处于历史低价的折扣游戏（SteamLive 精选史低榜）', items: items.slice(0, 60).map((g) => ({ game: g, reasons: ['史低'] })) });
+            return buildRssXml({ title: 'SteamPlus 史低促销榜', link: baseLink, selfUrl: `${rssRoot()}/low.xml`, description: 'Steam 当前处于历史低价的折扣游戏（SteamLive 精选史低榜）', items: items.slice(0, 60).map((g) => ({ game: g, reasons: ['史低'] })) });
         }
         if (kind === 'free') {
             const home = await steamlive.getHome('cn').catch(() => ({ free: [] }));
@@ -337,7 +337,7 @@ export function createHttpServer({ config, store, steamlive, bot = null, discord
             for (const g of runtimeFree) merged.set(g.appid, { game: g, reasons: ['限时免费'] });
             // 附带少量热门常驻免费游戏并在标题明确标注，绝不批量全推 600+ F2P
             for (const g of (home.free || []).slice(0, 8)) if (!merged.has(g.appid)) merged.set(g.appid, { game: g, reasons: ['热门免费'] });
-            return buildRssXml({ title: 'SteamPlus 限时免费与喜加一', link: 'https://hub.leansoftx.com/steamlive/', selfUrl: `${rssRoot()}/free.xml`, description: '限时 100% 免费 / 新转免费游戏，附少量热门免费推荐（明确标注）', items: [...merged.values()].slice(0, 40) });
+            return buildRssXml({ title: 'SteamPlus 限时免费与喜加一', link: baseLink, selfUrl: `${rssRoot()}/free.xml`, description: '限时 100% 免费 / 新转免费游戏，附少量热门免费推荐（明确标注）', items: [...merged.values()].slice(0, 40) });
         }
         // sub/<token>
         const sub = store.getRssSubscription(token);

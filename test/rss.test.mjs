@@ -37,13 +37,13 @@ test('RSS 2.0 XML 特殊字符转义、CDATA 拆分、atom:link、RFC-822 与唯
         title: `榜单 A&B <tag>`,
         link: 'https://example.com/?a=1&b=2',
         description: 'desc & <x>',
-        selfUrl: 'https://hub.leansoftx.com/steamlive/price-alert/rss/deals.xml?a=1&b=2',
+        selfUrl: 'https://rss.example.com/steamlive/price-alert/rss/deals.xml?a=1&b=2',
         items,
         now: Date.UTC(2027, 0, 1, 8, 0, 0),
     });
 
     assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">'));
-    assert.ok(xml.includes('<atom:link href="https://hub.leansoftx.com/steamlive/price-alert/rss/deals.xml?a=1&amp;b=2" rel="self" type="application/rss+xml"/>'));
+    assert.ok(xml.includes('<atom:link href="https://rss.example.com/steamlive/price-alert/rss/deals.xml?a=1&amp;b=2" rel="self" type="application/rss+xml"/>'));
     assert.ok(xml.includes('<pubDate>Sat, 02 Jan 2027') || xml.includes('<pubDate>Fri, 01 Jan 2027') || xml.includes('GMT</pubDate>'), 'pubDate 为 RFC-822 UTC 格式');
     assert.equal(cdataSafe('前缀 ]]> 后缀'), '前缀 ]]]]><![CDATA[> 后缀');
     for (const m of xml.matchAll(/<!\[CDATA\[([\s\S]*?)\]\]>/g)) {
